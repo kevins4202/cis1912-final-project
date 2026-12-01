@@ -1,15 +1,17 @@
-# Hay or Neigh
+# Hay or Neigh (CIS 1912 Final Project)
 
-A lightweight equine matching web app with user accounts and real horse photographs, packaged with Docker.
+A lightweight equine matching web app with user accounts and real horse photographs, hosted on AWS using 5 core DevOps practices.
 
-## Run with Docker
+- **Live App:** http://hay-or-neigh-ksong37-alb-472612944.us-east-1.elb.amazonaws.com *(demo login: `@demo` / `hay12345`)*
+- **Project Writeup:** [WRITEUP.md](WRITEUP.md)
 
-```bash
-docker build -t hay-or-neigh .
-docker run -p 8000:8000 hay-or-neigh
-```
+## DevOps Topics Implemented
 
-Then open http://localhost:8000 (demo login: `@demo` / `hay12345`).
+1. **Dockerfile** (`Dockerfile`) — *Portability, Reproducibility*
+2. **Terraform** (`terraform/`) — *Reproducibility, Portability*
+3. **ECS Fargate** (`terraform/main.tf`) — *Portability*
+4. **GitHub Actions CI/CD** (`.github/workflows/ci-cd.yml`) — *Reproducibility*
+5. **Centralized Logging — CloudWatch Logs** (`app/main.py`, `terraform/main.tf`) — *Observability*
 
 ## Local Development
 
