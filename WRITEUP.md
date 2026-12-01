@@ -1,6 +1,6 @@
 # CIS 1912 Final Project Writeup — Hay or Neigh
 
-- **Live Hosted App:** http://hay-or-neigh-ksong37-alb-472612944.us-east-1.elb.amazonaws.com *(quick login: `@demo` / `hay12345`, or create a new account)*
+- **Live Hosted App:** http://hay-or-neigh-ksong37-alb-472612944.us-east-1.elb.amazonaws.com
 - **GitHub Repository:** https://github.com/kevins4202/cis1912-final-project
 
 ## Overview

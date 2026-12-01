@@ -2,9 +2,9 @@ name: CI/CD — Test, Build & Deploy
 
 on:
   push:
-    branches: [main]
+    branches: [main, complete]
   pull_request:
-    branches: [main]
+    branches: [main, complete]
 
 env:
   AWS_REGION: us-east-1
