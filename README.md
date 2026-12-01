@@ -1,6 +1,6 @@
 # Hay or Neigh
 
-A lightweight equine matching web app with user accounts and real horse photographs, packaged with Docker.
+A lightweight equine matching web app with user accounts, profile photo uploads, real horse photography, and randomized swipe-back matching, packaged with Docker.
 
 ## Run with Docker
 
@@ -9,7 +9,7 @@ docker build -t hay-or-neigh .
 docker run -p 8000:8000 hay-or-neigh
 ```
 
-Then open http://localhost:8000 (demo login: `@demo` / `hay12345`).
+Then open http://localhost:8000 and create an account with your own profile picture.
 
 ## Local Development
 

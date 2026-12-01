@@ -66,27 +66,35 @@
       gap: 8px;
       background: #fff;
       border: 1px solid var(--border);
-      padding: 5px 10px 5px 13px;
+      padding: 4px 10px 4px 6px;
       border-radius: 999px;
       font-size: 0.84rem;
       font-weight: 700;
     }
     .user-chip.show { display: inline-flex; }
+    .user-avatar {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      background: #e7dfd5;
+    }
 
     /* Auth View */
     .auth-shell {
       width: 100%;
-      max-width: 860px;
+      max-width: 900px;
       display: grid;
-      grid-template-columns: 1.05fr 1fr;
+      grid-template-columns: 1fr 1.08fr;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 26px;
       overflow: hidden;
       box-shadow: 0 22px 48px rgba(120, 74, 24, 0.14);
     }
-    @media (max-width: 760px) {
-      .auth-shell { grid-template-columns: 1fr; max-width: 440px; }
+    @media (max-width: 780px) {
+      .auth-shell { grid-template-columns: 1fr; max-width: 460px; }
     }
     .auth-hero {
       position: relative;
@@ -116,7 +124,7 @@
     .auth-hero h2 { font-size: 1.65rem; font-weight: 800; margin-bottom: 6px; }
     .auth-hero p { font-size: 0.92rem; color: #f3f4f6; line-height: 1.45; }
 
-    .auth-form-panel { padding: 28px 26px; display: flex; flex-direction: column; gap: 16px; }
+    .auth-form-panel { padding: 26px; display: flex; flex-direction: column; gap: 14px; }
     .tabs {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -140,16 +148,51 @@
       color: var(--ink);
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
     }
-    .field { display: flex; flex-direction: column; gap: 5px; }
-    .field label { font-size: 0.82rem; font-weight: 700; color: #374151; }
-    .field input {
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 0.8rem; font-weight: 700; color: #374151; }
+    .field input, .field textarea {
       border: 1px solid #d6c7b2;
       border-radius: 11px;
-      padding: 10px 12px;
-      font-size: 0.95rem;
+      padding: 9px 11px;
+      font-size: 0.92rem;
+      font-family: inherit;
       outline: none;
     }
-    .field input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.15); }
+    .field textarea { resize: vertical; min-height: 58px; }
+    .field input:focus, .field textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.15);
+    }
+    .avatar-upload-box {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px;
+      border: 1px dashed #d6c7b2;
+      border-radius: 12px;
+      background: #fffaf3;
+    }
+    .avatar-preview {
+      width: 56px;
+      height: 56px;
+      border-radius: 12px;
+      object-fit: cover;
+      background: #efe5d8;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+      font-size: 1.4rem;
+      overflow: hidden;
+    }
+    .avatar-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .avatar-upload-box input[type="file"] { font-size: 0.82rem; width: 100%; }
     .auth-error {
       display: none;
       background: #fef2f2;
@@ -161,12 +204,6 @@
       font-weight: 600;
     }
     .auth-error.show { display: block; }
-    .divider {
-      text-align: center;
-      font-size: 0.78rem;
-      color: var(--muted);
-      position: relative;
-    }
 
     /* Main App Layout */
     .layout {
@@ -221,6 +258,18 @@
       padding: 6px 12px;
       border-radius: 999px;
       backdrop-filter: blur(6px);
+    }
+    .member-tag {
+      position: absolute;
+      bottom: 12px;
+      left: 14px;
+      background: rgba(217, 119, 6, 0.92);
+      color: #fff;
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 999px;
+      letter-spacing: 0.03em;
     }
     .stamp {
       position: absolute;
@@ -368,6 +417,10 @@
       max-width: 90vw;
       text-align: center;
     }
+    .toast.neutral {
+      background: #374151;
+      box-shadow: 0 14px 32px rgba(17, 24, 39, 0.28);
+    }
     .toast.show { transform: translateX(-50%) translateY(0); }
   </style>
 </head>
@@ -385,6 +438,7 @@
       <div class="pill">Swipes: <span id="stat-swipes">0</span></div>
       <div class="pill">Top Horse: <span id="stat-top">—</span></div>
       <div class="user-chip" id="user-chip">
+        <img class="user-avatar" id="user-avatar" alt="Your profile picture" />
         <span id="user-label"></span>
         <button class="btn btn-secondary" onclick="logout()">Log Out</button>
       </div>
@@ -396,8 +450,8 @@
     <div class="auth-hero">
       <img src="/static/images/horses/4_friesian.jpg" alt="Friesian horse" />
       <div class="auth-hero-content">
-        <h2>Meet Real Local Horses</h2>
-        <p>Create an account to save your personal swipe history and build your own Stable Matches across sessions.</p>
+        <h2>Join the Pasture</h2>
+        <p>Create your profile with a photo so other members can discover you, then swipe Hay or Neigh to see who swipes back.</p>
       </div>
     </div>
 
@@ -412,7 +466,7 @@
       <form id="login-form" onsubmit="handleLogin(event)" style="display:flex; flex-direction:column; gap:12px;">
         <div class="field">
           <label for="login-username">Username</label>
-          <input id="login-username" name="username" placeholder="e.g. demo" required autocomplete="username" />
+          <input id="login-username" name="username" placeholder="Enter your username" required autocomplete="username" />
         </div>
         <div class="field">
           <label for="login-password">Password</label>
@@ -421,28 +475,50 @@
         <button class="btn btn-accent btn-full" type="submit">Log In to the Pasture</button>
       </form>
 
-      <form id="register-form" onsubmit="handleRegister(event)" style="display:none; flex-direction:column; gap:12px;">
+      <form id="register-form" onsubmit="handleRegister(event)" style="display:none; flex-direction:column; gap:10px;">
         <div class="field">
-          <label for="reg-display">Display Name</label>
-          <input id="reg-display" name="display_name" placeholder="e.g. Alex Rider" required />
+          <label for="reg-avatar">Profile Picture (shown to other users)</label>
+          <div class="avatar-upload-box">
+            <div class="avatar-preview" id="avatar-preview">📷</div>
+            <input id="reg-avatar" type="file" accept="image/*" required onchange="handleAvatarFile(event)" />
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="reg-display">Display Name</label>
+            <input id="reg-display" placeholder="e.g. Thunder" required />
+          </div>
+          <div class="field">
+            <label for="reg-username">Username</label>
+            <input id="reg-username" placeholder="3-32 chars" required autocomplete="username" />
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="reg-breed">Breed</label>
+            <input id="reg-breed" placeholder="e.g. Arabian" value="Thoroughbred" required />
+          </div>
+          <div class="field">
+            <label for="reg-age">Age (yrs)</label>
+            <input id="reg-age" type="number" min="1" max="99" value="6" required />
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="reg-location">Location</label>
+            <input id="reg-location" placeholder="e.g. Fairmount Park" value="Local Pasture" required />
+          </div>
+          <div class="field">
+            <label for="reg-password">Password (min 6)</label>
+            <input id="reg-password" type="password" minlength="6" placeholder="Password" required autocomplete="new-password" />
+          </div>
         </div>
         <div class="field">
-          <label for="reg-username">Username</label>
-          <input id="reg-username" name="username" placeholder="3-32 letters/numbers" required autocomplete="username" />
+          <label for="reg-bio">Bio</label>
+          <textarea id="reg-bio" placeholder="Tell other horses about yourself..." required>Loves fresh carrots and sunset trots.</textarea>
         </div>
-        <div class="field">
-          <label for="reg-breed">Favorite Breed</label>
-          <input id="reg-breed" name="favorite_breed" placeholder="e.g. Clydesdale" value="Clydesdale" />
-        </div>
-        <div class="field">
-          <label for="reg-password">Password (min 6 chars)</label>
-          <input id="reg-password" name="password" type="password" minlength="6" placeholder="Choose a password" required autocomplete="new-password" />
-        </div>
-        <button class="btn btn-hay btn-full" type="submit">Create Account</button>
+        <button class="btn btn-hay btn-full" type="submit">Create Profile</button>
       </form>
-
-      <div class="divider">— or jump straight in —</div>
-      <button class="btn btn-secondary btn-full" onclick="demoLogin()">Quick Demo Login (@demo / hay12345)</button>
     </div>
   </section>
 
@@ -463,7 +539,7 @@
         <button class="btn btn-secondary" onclick="resetDeck()">Reset Deck</button>
       </div>
       <div class="matches-list" id="matches-list">
-        <p style="color:var(--muted); font-size:0.88rem;">Swipe right ("Hay!") to start matching with local horses.</p>
+        <p style="color:var(--muted); font-size:0.88rem;">Swipe right ("Hay!") to see who swipes back.</p>
       </div>
     </aside>
   </main>
@@ -472,13 +548,15 @@
 
   <script>
     let currentUser = null;
+    let uploadedAvatarDataUrl = "";
     let deck = [];
     let busy = false;
     let toastTimer = null;
 
-    function showToast(msg) {
+    function showToast(msg, neutral = false) {
       const el = document.getElementById("toast");
       el.textContent = msg;
+      el.classList.toggle("neutral", neutral);
       el.classList.add("show");
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
@@ -503,6 +581,38 @@
       document.getElementById("register-form").style.display = mode === "register" ? "flex" : "none";
     }
 
+    function handleAvatarFile(event) {
+      showAuthError("");
+      const file = event.target.files && event.target.files[0];
+      if (!file) {
+        uploadedAvatarDataUrl = "";
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 640;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const scale = Math.min(maxDim / width, maxDim / height);
+            width = Math.round(width * scale);
+            height = Math.round(height * scale);
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, width, height);
+          uploadedAvatarDataUrl = canvas.toDataURL("image/jpeg", 0.84);
+          document.getElementById("avatar-preview").innerHTML = `<img src="${uploadedAvatarDataUrl}" alt="Preview" />`;
+        };
+        img.onerror = () => showAuthError("Could not read that image file. Please choose a JPG, PNG, or WebP.");
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
     function setAuthenticatedView(user) {
       currentUser = user;
       const loggedIn = Boolean(user);
@@ -511,6 +621,13 @@
       document.getElementById("user-chip").classList.toggle("show", loggedIn);
       if (loggedIn) {
         document.getElementById("user-label").textContent = `${user.display_name} (@${user.username})`;
+        const avatarEl = document.getElementById("user-avatar");
+        if (user.avatar_url) {
+          avatarEl.src = user.avatar_url;
+          avatarEl.style.display = "block";
+        } else {
+          avatarEl.style.display = "none";
+        }
       }
     }
 
@@ -537,11 +654,19 @@
     async function handleRegister(e) {
       e.preventDefault();
       showAuthError("");
+      if (!uploadedAvatarDataUrl) {
+        showAuthError("Please upload a profile picture so other users can see you.");
+        return;
+      }
       const body = {
         display_name: document.getElementById("reg-display").value,
         username: document.getElementById("reg-username").value,
-        favorite_breed: document.getElementById("reg-breed").value,
+        breed: document.getElementById("reg-breed").value,
+        age: parseInt(document.getElementById("reg-age").value, 10) || 6,
+        location: document.getElementById("reg-location").value,
+        bio: document.getElementById("reg-bio").value,
         password: document.getElementById("reg-password").value,
+        avatar_data: uploadedAvatarDataUrl,
       };
       const res = await fetch("/api/auth/register", {
         method: "POST",
@@ -555,20 +680,14 @@
       }
       setAuthenticatedView(data.user);
       await Promise.all([loadDeck(), loadMatches(), loadStats()]);
-      showToast(`Account created! Welcome, ${data.user.display_name}!`);
-    }
-
-    async function demoLogin() {
-      document.getElementById("login-username").value = "demo";
-      document.getElementById("login-password").value = "hay12345";
-      await handleLogin(new Event("submit"));
+      showToast(`Profile created! Other members can now see you in the pasture.`);
     }
 
     async function logout() {
       await fetch("/api/auth/logout", { method: "POST" });
       deck = [];
       setAuthenticatedView(null);
-      showToast("Logged out. See you back in the barn!");
+      showToast("Logged out. See you back in the barn!", true);
     }
 
     function renderCurrentCard() {
@@ -579,19 +698,21 @@
         container.innerHTML = `
           <div class="empty-state">
             <div style="font-size:3rem;">🌾</div>
-            <h3>You've seen every horse in the barn!</h3>
-            <p>Want another lap around the pasture?</p>
+            <h3>You've seen everyone in the pasture!</h3>
+            <p>Want another lap around the barn?</p>
             <button class="btn btn-hay" onclick="resetDeck()">Restart Pasture</button>
           </div>`;
         return;
       }
       actions.style.display = "flex";
       const h = deck[0];
+      const memberTag = h.is_default ? "" : `<div class="member-tag">Community Member</div>`;
       container.innerHTML = `
         <article class="card" id="active-card">
           <div class="portrait">
             <img src="${h.image_url}" alt="${h.name} (${h.breed})" />
             <div class="badge">${h.breed} · ${h.hands} hands</div>
+            ${memberTag}
             <div class="stamp hay" id="stamp-hay">HAY!</div>
             <div class="stamp neigh" id="stamp-neigh">NEIGH</div>
           </div>
@@ -622,7 +743,7 @@
       document.getElementById("match-count").textContent = matches.length;
       const list = document.getElementById("matches-list");
       if (!matches.length) {
-        list.innerHTML = `<p style="color:var(--muted); font-size:0.88rem;">Swipe right ("Hay!") to start matching with local horses.</p>`;
+        list.innerHTML = `<p style="color:var(--muted); font-size:0.88rem;">Swipe right ("Hay!") to see who swipes back.</p>`;
         return;
       }
       list.innerHTML = matches.map(m => `
@@ -663,6 +784,8 @@
 
       if (result.matched) {
         showToast(`🐴 It's a Stable Match with ${result.horse_name}! "${result.match_line}"`);
+      } else if (direction === "hay") {
+        showToast(`${result.horse_name} didn't swipe back this time.`, true);
       }
 
       setTimeout(async () => {
@@ -676,7 +799,7 @@
     async function resetDeck() {
       await fetch("/api/reset", { method: "POST" });
       await Promise.all([loadDeck(), loadMatches(), loadStats()]);
-      showToast("🌾 Fresh pasture loaded!");
+      showToast("🌾 Fresh pasture loaded!", true);
     }
 
     window.addEventListener("keydown", (e) => {
