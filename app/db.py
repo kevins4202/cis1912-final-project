@@ -1,4 +1,4 @@
-"""SQLite database layer with versioned migrations, user accounts, and horse seeding."""
+"""SQLite database layer with versioned migrations, user accounts, and profile seeding."""
 
 from __future__ import annotations
 
@@ -19,6 +19,12 @@ PBKDF2_ITERATIONS = 120_000
 
 def get_db_path() -> str:
     return os.environ.get("DB_PATH", DEFAULT_DB_PATH)
+
+
+def get_upload_dir() -> Path:
+    upload_dir = Path(get_db_path()).parent / "uploads"
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    return upload_dir
 
 
 def hash_password(password: str, salt: str | None = None) -> tuple[str, str]:
@@ -65,6 +71,7 @@ MIGRATIONS: list[tuple[int, str, str]] = [
             username TEXT NOT NULL UNIQUE,
             display_name TEXT NOT NULL,
             favorite_breed TEXT NOT NULL DEFAULT 'Any Breed',
+            avatar_url TEXT NOT NULL DEFAULT '',
             password_hash TEXT NOT NULL,
             password_salt TEXT NOT NULL,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -77,7 +84,9 @@ MIGRATIONS: list[tuple[int, str, str]] = [
         );
 
         CREATE TABLE IF NOT EXISTS horses (
-            id INTEGER PRIMARY KEY,
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner_user_id INTEGER UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+            is_default INTEGER NOT NULL DEFAULT 1,
             name TEXT NOT NULL,
             age INTEGER NOT NULL,
             breed TEXT NOT NULL,
@@ -85,7 +94,6 @@ MIGRATIONS: list[tuple[int, str, str]] = [
             location TEXT NOT NULL,
             bio TEXT NOT NULL,
             match_line TEXT NOT NULL,
-            likes_you INTEGER NOT NULL DEFAULT 1,
             image_url TEXT NOT NULL
         );
 
@@ -108,7 +116,7 @@ MIGRATIONS: list[tuple[int, str, str]] = [
 
 
 def run_migrations_and_seed(db_path: str | None = None) -> int:
-    """Apply pending SQL migrations idempotently and seed demo account + horses."""
+    """Apply pending SQL migrations idempotently and seed the 12 default horse profiles."""
     with get_conn(db_path) as conn:
         conn.execute(
             """
@@ -132,12 +140,12 @@ def run_migrations_and_seed(db_path: str | None = None) -> int:
                     (version, name),
                 )
 
-        # Deterministic idempotent upsert of seed horses with real photos
+        # Deterministic idempotent upsert of the 12 default horses
         for h in SEED_HORSES:
             conn.execute(
                 """
-                INSERT INTO horses (id, name, age, breed, hands, location, bio, match_line, likes_you, image_url)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO horses (id, owner_user_id, is_default, name, age, breed, hands, location, bio, match_line, image_url)
+                VALUES (?, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     name=excluded.name,
                     age=excluded.age,
@@ -146,7 +154,6 @@ def run_migrations_and_seed(db_path: str | None = None) -> int:
                     location=excluded.location,
                     bio=excluded.bio,
                     match_line=excluded.match_line,
-                    likes_you=excluded.likes_you,
                     image_url=excluded.image_url
                 """,
                 (
@@ -158,23 +165,8 @@ def run_migrations_and_seed(db_path: str | None = None) -> int:
                     h["location"],
                     h["bio"],
                     h["match_line"],
-                    1 if h["likes_you"] else 0,
                     h["image_url"],
                 ),
-            )
-
-        # Seed a ready-to-use demo account if it does not already exist
-        existing_demo = conn.execute(
-            "SELECT id FROM users WHERE username = 'demo'"
-        ).fetchone()
-        if existing_demo is None:
-            pw_hash, pw_salt = hash_password("hay12345")
-            conn.execute(
-                """
-                INSERT INTO users (username, display_name, favorite_breed, password_hash, password_salt)
-                VALUES ('demo', 'Pasture Explorer', 'Clydesdale', ?, ?)
-                """,
-                (pw_hash, pw_salt),
             )
 
         count = conn.execute("SELECT COUNT(*) AS c FROM horses").fetchone()["c"]

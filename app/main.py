@@ -1,10 +1,12 @@
-"""Hay or Neigh — FastAPI backend with user accounts, real horse photos, and JSON logging."""
+"""Hay or Neigh — FastAPI backend with user accounts, uploaded photos, and random matching."""
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
+import random
 import re
 import secrets
 import sqlite3
@@ -19,13 +21,25 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app.db import get_conn, hash_password, run_migrations_and_seed, verify_password
+from app.db import (
+    get_conn,
+    get_upload_dir,
+    hash_password,
+    run_migrations_and_seed,
+    verify_password,
+)
 
 APP_VERSION = os.environ.get("APP_VERSION", "1.0.0")
 ENV_NAME = os.environ.get("ENVIRONMENT", "local")
+MATCH_PROBABILITY = float(os.environ.get("MATCH_PROBABILITY", "0.55"))
 STATIC_DIR = Path(__file__).parent / "static"
 SESSION_COOKIE_NAME = "hay_or_neigh_session"
 USERNAME_PATTERN = re.compile(r"^[a-zA-Z0-9_.-]{3,32}$")
+DATA_URL_PATTERN = re.compile(
+    r"^data:image/(jpeg|jpg|png|webp|gif);base64,([A-Za-z0-9+/=\s]+)$"
+)
+SAFE_FILENAME_PATTERN = re.compile(r"^[a-f0-9]{32}\.(jpg|png|webp|gif)$")
+MAX_AVATAR_BYTES = 2 * 1024 * 1024  # 2 MiB
 
 # Structured JSON logger to stdout (shipped centrally to CloudWatch Logs by ECS)
 logger = logging.getLogger("hay_or_neigh")
@@ -50,8 +64,8 @@ def log_json(event: str, **fields: object) -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    horse_count = run_migrations_and_seed()
-    log_json("startup", horses_seeded=horse_count)
+    member_count = run_migrations_and_seed()
+    log_json("startup", members_loaded=member_count)
     yield
     log_json("shutdown")
 
@@ -66,7 +80,7 @@ async def request_logging_middleware(request: Request, call_next):
     response = await call_next(request)
     duration_ms = round((time.perf_counter() - start) * 1000, 2)
     path = request.url.path
-    if path != "/health" and not path.startswith("/static/"):
+    if path != "/health" and not path.startswith("/static/") and not path.startswith("/uploads/"):
         log_json(
             "http_request",
             method=request.method,
@@ -81,7 +95,12 @@ class RegisterRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=32)
     password: str = Field(..., min_length=6, max_length=128)
     display_name: str = Field(..., min_length=1, max_length=64)
-    favorite_breed: str = Field(default="Any Breed", max_length=64)
+    age: int = Field(default=6, ge=1, le=99)
+    breed: str = Field(default="Thoroughbred", min_length=1, max_length=64)
+    hands: float = Field(default=15.2, ge=6.0, le=22.0)
+    location: str = Field(default="Local Pasture", min_length=1, max_length=80)
+    bio: str = Field(default="New to the pasture — say hay!", min_length=1, max_length=280)
+    avatar_data: str = Field(..., min_length=20)
 
 
 class LoginRequest(BaseModel):
@@ -92,6 +111,30 @@ class LoginRequest(BaseModel):
 class SwipeRequest(BaseModel):
     horse_id: int = Field(..., ge=1)
     direction: Literal["hay", "neigh"]
+
+
+def _save_avatar_data_url(data_url: str) -> str:
+    """Decode and validate a base64 image data URL, saving it under the upload dir."""
+    match = DATA_URL_PATTERN.match(data_url.strip())
+    if not match:
+        raise HTTPException(
+            status_code=400,
+            detail="Please upload a valid JPEG, PNG, WebP, or GIF profile picture",
+        )
+    fmt, b64_payload = match.group(1), match.group(2)
+    ext = "jpg" if fmt in ("jpeg", "jpg") else fmt
+    try:
+        raw = base64.b64decode(b64_payload, validate=True)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid image upload data") from exc
+
+    if not raw or len(raw) > MAX_AVATAR_BYTES:
+        raise HTTPException(status_code=400, detail="Profile picture must be under 2 MB")
+
+    filename = f"{secrets.token_hex(16)}.{ext}"
+    out_path = get_upload_dir() / filename
+    out_path.write_bytes(raw)
+    return f"/uploads/{filename}"
 
 
 def _extract_token(request: Request) -> str | None:
@@ -124,6 +167,7 @@ def _serialize_user(row: sqlite3.Row) -> dict[str, object]:
         "username": row["username"],
         "display_name": row["display_name"],
         "favorite_breed": row["favorite_breed"],
+        "avatar_url": row["avatar_url"],
         "created_at": row["created_at"],
     }
 
@@ -135,7 +179,7 @@ def get_current_user(request: Request) -> dict[str, object]:
     with get_conn() as conn:
         row = conn.execute(
             """
-            SELECT u.id, u.username, u.display_name, u.favorite_breed, u.created_at
+            SELECT u.id, u.username, u.display_name, u.favorite_breed, u.avatar_url, u.created_at
             FROM sessions s
             JOIN users u ON u.id = s.user_id
             WHERE s.token = ?
@@ -152,16 +196,26 @@ def index():
     return FileResponse(STATIC_DIR / "index.html")
 
 
+@app.get("/uploads/{filename}")
+def serve_upload(filename: str):
+    if not SAFE_FILENAME_PATTERN.match(filename):
+        raise HTTPException(status_code=404, detail="File not found")
+    file_path = get_upload_dir() / filename
+    if not file_path.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+    return FileResponse(file_path)
+
+
 @app.get("/health")
 def health():
     with get_conn() as conn:
-        horse_count = conn.execute("SELECT COUNT(*) AS c FROM horses").fetchone()["c"]
-        user_count = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
+        total_members = conn.execute("SELECT COUNT(*) AS c FROM horses").fetchone()["c"]
+        signed_up_users = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
     return {
         "status": "healthy",
         "db": "ok",
-        "horses_loaded": horse_count,
-        "users_registered": user_count,
+        "total_members": total_members,
+        "signed_up_users": signed_up_users,
         "version": APP_VERSION,
         "environment": ENV_NAME,
     }
@@ -175,7 +229,12 @@ def register(payload: RegisterRequest, response: Response):
             status_code=400,
             detail="Username must be 3-32 characters (letters, numbers, _, ., -)",
         )
+    avatar_url = _save_avatar_data_url(payload.avatar_data)
     pw_hash, pw_salt = hash_password(payload.password)
+    display_name = payload.display_name.strip()
+    breed = payload.breed.strip()
+    location = payload.location.strip()
+    bio = payload.bio.strip()
 
     with get_conn() as conn:
         if conn.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone():
@@ -183,20 +242,34 @@ def register(payload: RegisterRequest, response: Response):
 
         cur = conn.execute(
             """
-            INSERT INTO users (username, display_name, favorite_breed, password_hash, password_salt)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO users (username, display_name, favorite_breed, avatar_url, password_hash, password_salt)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (
-                username,
-                payload.display_name.strip(),
-                payload.favorite_breed.strip() or "Any Breed",
-                pw_hash,
-                pw_salt,
-            ),
+            (username, display_name, breed, avatar_url, pw_hash, pw_salt),
         )
         user_id = int(cur.lastrowid)
+
+        # Add the signed-up user to the pasture so other users can discover and swipe on them
+        conn.execute(
+            """
+            INSERT INTO horses (owner_user_id, is_default, name, age, breed, hands, location, bio, match_line, image_url)
+            VALUES (?, 0, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                user_id,
+                display_name,
+                payload.age,
+                breed,
+                payload.hands,
+                location,
+                bio,
+                f"Hey! @{username} swiped Hay back on you!",
+                avatar_url,
+            ),
+        )
+
         user_row = conn.execute(
-            "SELECT id, username, display_name, favorite_breed, created_at FROM users WHERE id = ?",
+            "SELECT id, username, display_name, favorite_breed, avatar_url, created_at FROM users WHERE id = ?",
             (user_id,),
         ).fetchone()
         token = _create_session(conn, user_id, response)
@@ -211,7 +284,7 @@ def login(payload: LoginRequest, response: Response):
     with get_conn() as conn:
         user_row = conn.execute(
             """
-            SELECT id, username, display_name, favorite_breed, password_hash, password_salt, created_at
+            SELECT id, username, display_name, favorite_breed, avatar_url, password_hash, password_salt, created_at
             FROM users
             WHERE username = ?
             """,
@@ -248,22 +321,30 @@ def list_horses(
     include_swiped: bool = Query(default=False),
     user: dict[str, object] = Depends(get_current_user),
 ):
+    """Return profiles to swipe on, showing other real signed-up members first and excluding yourself."""
     with get_conn() as conn:
         if include_swiped:
             rows = conn.execute(
-                "SELECT id, name, age, breed, hands, location, bio, image_url FROM horses ORDER BY id"
+                """
+                SELECT id, owner_user_id, is_default, name, age, breed, hands, location, bio, image_url
+                FROM horses
+                WHERE owner_user_id IS NULL OR owner_user_id != ?
+                ORDER BY is_default ASC, id DESC
+                """,
+                (user["id"],),
             ).fetchall()
         else:
             rows = conn.execute(
                 """
-                SELECT h.id, h.name, h.age, h.breed, h.hands, h.location, h.bio, h.image_url
+                SELECT h.id, h.owner_user_id, h.is_default, h.name, h.age, h.breed, h.hands, h.location, h.bio, h.image_url
                 FROM horses h
-                WHERE h.id NOT IN (
-                    SELECT horse_id FROM swipes WHERE user_id = ?
-                )
-                ORDER BY h.id
+                WHERE (h.owner_user_id IS NULL OR h.owner_user_id != ?)
+                  AND h.id NOT IN (
+                      SELECT horse_id FROM swipes WHERE user_id = ?
+                  )
+                ORDER BY h.is_default ASC, h.id DESC
                 """,
-                (user["id"],),
+                (user["id"], user["id"]),
             ).fetchall()
 
     return {"horses": [dict(r) for r in rows]}
@@ -276,13 +357,17 @@ def record_swipe(
 ):
     with get_conn() as conn:
         horse = conn.execute(
-            "SELECT id, name, breed, match_line, likes_you, image_url FROM horses WHERE id = ?",
+            "SELECT id, owner_user_id, name, breed, match_line, image_url FROM horses WHERE id = ?",
             (payload.horse_id,),
         ).fetchone()
         if horse is None:
-            raise HTTPException(status_code=404, detail="Horse not found in the stable")
+            raise HTTPException(status_code=404, detail="Profile not found in the pasture")
+        if horse["owner_user_id"] == user["id"]:
+            raise HTTPException(status_code=400, detail="You cannot swipe on your own profile")
 
-        matched = payload.direction == "hay" and bool(horse["likes_you"])
+        # Randomly decide whether the swiped profile swipes back on "hay"
+        matched = payload.direction == "hay" and (random.random() < MATCH_PROBABILITY)
+
         conn.execute(
             """
             INSERT INTO swipes (user_id, horse_id, direction, matched)
@@ -353,7 +438,8 @@ def get_stats():
             FROM swipes
             """
         ).fetchone()
-        total_users = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
+        # Includes both the 12 default horses and all signed-up user profiles
+        total_members = conn.execute("SELECT COUNT(*) AS c FROM horses").fetchone()["c"]
         top_horse = conn.execute(
             """
             SELECT h.name, h.breed, COUNT(*) AS hay_count
@@ -375,7 +461,7 @@ def get_stats():
         "hay_swipes": hay,
         "neigh_swipes": int(totals["neigh_swipes"]),
         "total_matches": matches,
-        "total_users": int(total_users),
+        "total_users": int(total_members),
         "match_rate_pct": match_rate,
         "top_horse": dict(top_horse) if top_horse else None,
         "version": APP_VERSION,

@@ -12,7 +12,6 @@ SEED_HORSES = [
         "location": "Lancaster Pastures · 3 mi",
         "bio": "6'2\" in hands. Looking for a stable relationship — literally. Swipe right if you bring honeycrisp apples.",
         "match_line": "Whinnying already! Meet me by the red barn at sunset?",
-        "likes_you": True,
         "image_url": "/static/images/horses/1_clydesdale.jpg",
     },
     {
@@ -24,7 +23,6 @@ SEED_HORSES = [
         "location": "Rittenhouse Bridle Club · 1 mi",
         "bio": "Former Kentucky runway star. High maintenance, silky mane, zero tolerance for cheap hay.",
         "match_line": "You have impeccable taste. Bring organic oats.",
-        "likes_you": True,
         "image_url": "/static/images/horses/2_arabian.jpg",
     },
     {
@@ -36,7 +34,6 @@ SEED_HORSES = [
         "location": "Schuylkill River Trail · 4 mi",
         "bio": "Just a chill gelding who loves long trots on the trail, sunset grazes, and afternoon naps.",
         "match_line": "Hay there! Wanna share a salt lick sometime?",
-        "likes_you": True,
         "image_url": "/static/images/horses/3_quarter_horse.jpg",
     },
     {
@@ -48,7 +45,6 @@ SEED_HORSES = [
         "location": "Main Line Dressage · 6 mi",
         "bio": "Classical dressage aficionado. Fluent in three gaits. Must appreciate dramatic mane flips.",
         "match_line": "Splendid match! Shall we canter at dawn?",
-        "likes_you": True,
         "image_url": "/static/images/horses/4_friesian.jpg",
     },
     {
@@ -60,7 +56,6 @@ SEED_HORSES = [
         "location": "Wild West Paddock · 8 mi",
         "bio": "Unbridled spirit. Might ghost you for an open meadow, might gallop into your heart.",
         "match_line": "Whoa there, partner! Looks like we're off to the races.",
-        "likes_you": False,
         "image_url": "/static/images/horses/5_mustang.jpg",
     },
     {
@@ -72,7 +67,6 @@ SEED_HORSES = [
         "location": "Meadowbrook Stables · 2 mi",
         "bio": "Golden hour enthusiast. Looking for someone to take cute pasture pics and braid my tail.",
         "match_line": "Yay!! You just made my hooves tap!",
-        "likes_you": True,
         "image_url": "/static/images/horses/6_palomino.jpg",
     },
     {
@@ -84,7 +78,6 @@ SEED_HORSES = [
         "location": "Belmont Track · 5 mi",
         "bio": "I finish everything in under 2 minutes (specifically 1.25 miles). Too fast for drama.",
         "match_line": "Photo finish — and you won by a nose!",
-        "likes_you": True,
         "image_url": "/static/images/horses/7_thoroughbred.jpg",
     },
     {
@@ -96,7 +89,6 @@ SEED_HORSES = [
         "location": "Petting Zoo VIP · 1 mi",
         "bio": "Short king with big stallion energy. Will nibble your sleeve if you stop petting me.",
         "match_line": "Small hooves, huge heart. Bring sugar cubes immediately.",
-        "likes_you": True,
         "image_url": "/static/images/horses/8_shetland.jpg",
     },
     {
@@ -108,7 +100,6 @@ SEED_HORSES = [
         "location": "Fairmount Bridle Path · 2 mi",
         "bio": "Poetry lover, moonlight galloper, certified carrot sommelier. Always ready to smile for the camera.",
         "match_line": "Our stars — and stirrups — have aligned.",
-        "likes_you": True,
         "image_url": "/static/images/horses/9_andalusian.jpg",
     },
     {
@@ -120,7 +111,6 @@ SEED_HORSES = [
         "location": "Valley Forge Fields · 9 mi",
         "bio": "Spotted coat, spotless reputation. Always down for a trail ride and post-ride alfalfa.",
         "match_line": "Ahoy! Ready to trot off into the sunset?",
-        "likes_you": False,
         "image_url": "/static/images/horses/10_appaloosa.jpg",
     },
     {
@@ -132,7 +122,6 @@ SEED_HORSES = [
         "location": "Bucks County Farm · 7 mi",
         "bio": "Rule #1: Never approach from behind. Rule #2: Always bring peppermint treats.",
         "match_line": "You may approach my paddock with tribute (peppermints).",
-        "likes_you": True,
         "image_url": "/static/images/horses/11_morgan.jpg",
     },
     {
@@ -144,7 +133,6 @@ SEED_HORSES = [
         "location": "Wissahickon Gorge · 3 mi",
         "bio": "Yes, the song is about me. No, I won't slow down. Let's jump some fences together.",
         "match_line": "Ride, Sally, ride — it's a match!",
-        "likes_you": True,
         "image_url": "/static/images/horses/12_paint_horse.jpg",
     },
 ]
