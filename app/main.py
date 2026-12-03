@@ -1,4 +1,4 @@
-"""Hay or Neigh — FastAPI backend with user accounts, uploaded photos, and random matching."""
+"""Hay or Neigh — FastAPI backend with user accounts, S3-backed uploads/DB, and random matching."""
 
 from __future__ import annotations
 
@@ -23,10 +23,16 @@ from pydantic import BaseModel, Field
 
 from app.db import (
     get_conn,
-    get_upload_dir,
     hash_password,
     run_migrations_and_seed,
     verify_password,
+)
+from app.storage import (
+    ensure_upload_local,
+    get_s3_bucket,
+    restore_db_from_s3,
+    save_upload_bytes,
+    sync_db_to_s3,
 )
 
 APP_VERSION = os.environ.get("APP_VERSION", "1.0.0")
@@ -40,6 +46,12 @@ DATA_URL_PATTERN = re.compile(
 )
 SAFE_FILENAME_PATTERN = re.compile(r"^[a-f0-9]{32}\.(jpg|png|webp|gif)$")
 MAX_AVATAR_BYTES = 2 * 1024 * 1024  # 2 MiB
+CONTENT_TYPES = {
+    "jpg": "image/jpeg",
+    "png": "image/png",
+    "webp": "image/webp",
+    "gif": "image/gif",
+}
 
 # Structured JSON logger to stdout (shipped centrally to CloudWatch Logs by ECS)
 logger = logging.getLogger("hay_or_neigh")
@@ -64,8 +76,16 @@ def log_json(event: str, **fields: object) -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    restored = restore_db_from_s3()
     member_count = run_migrations_and_seed()
-    log_json("startup", members_loaded=member_count)
+    if get_s3_bucket() and not restored:
+        sync_db_to_s3()
+    log_json(
+        "startup",
+        members_loaded=member_count,
+        s3_bucket=get_s3_bucket() or "local",
+        db_restored_from_s3=restored,
+    )
     yield
     log_json("shutdown")
 
@@ -114,7 +134,7 @@ class SwipeRequest(BaseModel):
 
 
 def _save_avatar_data_url(data_url: str) -> str:
-    """Decode and validate a base64 image data URL, saving it under the upload dir."""
+    """Decode and validate a base64 image data URL, saving to local cache and S3."""
     match = DATA_URL_PATTERN.match(data_url.strip())
     if not match:
         raise HTTPException(
@@ -132,8 +152,7 @@ def _save_avatar_data_url(data_url: str) -> str:
         raise HTTPException(status_code=400, detail="Profile picture must be under 2 MB")
 
     filename = f"{secrets.token_hex(16)}.{ext}"
-    out_path = get_upload_dir() / filename
-    out_path.write_bytes(raw)
+    save_upload_bytes(filename, raw, CONTENT_TYPES[ext])
     return f"/uploads/{filename}"
 
 
@@ -200,8 +219,8 @@ def index():
 def serve_upload(filename: str):
     if not SAFE_FILENAME_PATTERN.match(filename):
         raise HTTPException(status_code=404, detail="File not found")
-    file_path = get_upload_dir() / filename
-    if not file_path.is_file():
+    file_path = ensure_upload_local(filename)
+    if file_path is None:
         raise HTTPException(status_code=404, detail="File not found")
     return FileResponse(file_path)
 
@@ -214,6 +233,7 @@ def health():
     return {
         "status": "healthy",
         "db": "ok",
+        "storage": f"s3://{get_s3_bucket()}" if get_s3_bucket() else "local",
         "total_members": total_members,
         "signed_up_users": signed_up_users,
         "version": APP_VERSION,
@@ -249,7 +269,6 @@ def register(payload: RegisterRequest, response: Response):
         )
         user_id = int(cur.lastrowid)
 
-        # Add the signed-up user to the pasture so other users can discover and swipe on them
         conn.execute(
             """
             INSERT INTO horses (owner_user_id, is_default, name, age, breed, hands, location, bio, match_line, image_url)
@@ -274,6 +293,7 @@ def register(payload: RegisterRequest, response: Response):
         ).fetchone()
         token = _create_session(conn, user_id, response)
 
+    sync_db_to_s3()
     log_json("user_registered", username=username, user_id=user_id)
     return {"user": _serialize_user(user_row), "token": token}
 
@@ -297,6 +317,7 @@ def login(payload: LoginRequest, response: Response):
 
         token = _create_session(conn, int(user_row["id"]), response)
 
+    sync_db_to_s3()
     log_json("user_login", username=username, user_id=user_row["id"])
     return {"user": _serialize_user(user_row), "token": token}
 
@@ -307,6 +328,7 @@ def logout(request: Request, response: Response):
     if token:
         with get_conn() as conn:
             conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+        sync_db_to_s3()
     response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
     return {"status": "logged_out"}
 
@@ -365,7 +387,6 @@ def record_swipe(
         if horse["owner_user_id"] == user["id"]:
             raise HTTPException(status_code=400, detail="You cannot swipe on your own profile")
 
-        # Randomly decide whether the swiped profile swipes back on "hay"
         matched = payload.direction == "hay" and (random.random() < MATCH_PROBABILITY)
 
         conn.execute(
@@ -380,6 +401,7 @@ def record_swipe(
             (user["id"], payload.horse_id, payload.direction, 1 if matched else 0),
         )
 
+    sync_db_to_s3()
     log_json(
         "swipe",
         username=user["username"],
@@ -421,6 +443,7 @@ def reset_deck(user: dict[str, object] = Depends(get_current_user)):
     with get_conn() as conn:
         cur = conn.execute("DELETE FROM swipes WHERE user_id = ?", (user["id"],))
         deleted = cur.rowcount
+    sync_db_to_s3()
     log_json("deck_reset", username=user["username"], swipes_cleared=deleted)
     return {"status": "reset", "swipes_cleared": deleted}
 
@@ -438,7 +461,6 @@ def get_stats():
             FROM swipes
             """
         ).fetchone()
-        # Includes both the 12 default horses and all signed-up user profiles
         total_members = conn.execute("SELECT COUNT(*) AS c FROM horses").fetchone()["c"]
         top_horse = conn.execute(
             """

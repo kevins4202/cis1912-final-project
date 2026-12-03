@@ -12,3 +12,8 @@ output "cloudwatch_log_group" {
   description = "CloudWatch Logs group name"
   value       = aws_cloudwatch_log_group.app.name
 }
+
+output "s3_data_bucket" {
+  description = "Private Amazon S3 bucket storing SQLite snapshots and uploaded photos"
+  value       = aws_s3_bucket.data.bucket
+}

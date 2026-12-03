@@ -2,7 +2,7 @@ name: CI/CD — Test, Build & Deploy
 
 on:
   push:
-    branches: [main, complete]
+    branches: [main]
   pull_request:
     branches: [main, complete]
 
